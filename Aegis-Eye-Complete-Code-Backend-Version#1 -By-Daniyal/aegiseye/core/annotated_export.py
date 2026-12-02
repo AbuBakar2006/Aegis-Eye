@@ -1,6 +1,6 @@
 """
 Annotated Export — Pre-processes a video through the detection pipeline
-and saves the annotated output (with bounding boxes) as a new MP4.
+and saves the annotated output (with bounding boxes) as a new MP4 clip.
 
 Usage:
     from core.annotated_export import export_annotated
