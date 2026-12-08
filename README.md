@@ -38,7 +38,7 @@ Severity engine (OpenCV optical flow) → Digital blackbox (deque + FFmpeg)
 Emergency alert (Twilio) → Insurance report (PDF) → Dashboard
 ```
 
-Model B only runs when Model A fires, which keeps idle camera feeds cheap to process. Full design: [Documentation/AegisEye_Pipeline.md](Documentation/AegisEye_Pipeline.md).
+Model B only runs when Model A fires, which keeps idle camera feeds cheap to process. Full design: [docs/Pipeline.md](docs/Pipeline.md).
 
 ## Results
 
@@ -47,7 +47,7 @@ Model B only runs when Model A fires, which keeps idle camera feeds cheap to pro
 | A (v2) | Accident vs no accident | 34,938 | **85.9%** | 70.1% | 81.2% | 84.8% |
 | B (final) | 8 vehicle types | 3,151 | **95.8%** | 75.3% | 92.9% | 91.3% |
 
-The `accident` class alone reaches **98.2% mAP50** with 97.3% recall, so very few real crashes are missed. Trained on dual Kaggle T4 GPUs. Per-class results and version history: [Selected Models/AegisEye_Model_Comparison.md](Selected%20Models/AegisEye_Model_Comparison.md).
+The `accident` class alone reaches **98.2% mAP50** with 97.3% recall, so very few real crashes are missed. Trained on dual Kaggle T4 GPUs. Per-class results and version history: [notebooks/Model_Comparison.md](notebooks/Model_Comparison.md).
 
 **Vehicle classes:** rickshaw, e-rickshaw, CNG, motorcycle, car, bus, truck, van.
 
@@ -59,8 +59,10 @@ Python · Ultralytics YOLO11 · OpenCV · FFmpeg · Twilio API · Kaggle (traini
 
 | Path | Contents |
 |---|---|
-| `Selected Models/` | Training notebooks for Model A and Model B, and the model comparison |
-| `Documentation/` | Pipeline specification and the project starter book |
+| `backend/` | Python detection system: pipeline, alerts, reports, FastAPI |
+| `frontend/` | React dashboard |
+| `notebooks/` | Training notebooks for Model A and Model B, and the model comparison |
+| `docs/` | Pipeline specification, backend documentation, diagrams, starter book |
 
 ## Known limitations
 
