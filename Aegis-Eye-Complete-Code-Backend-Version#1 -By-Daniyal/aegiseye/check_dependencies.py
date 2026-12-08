@@ -70,6 +70,7 @@ DEPENDENCY_MAP = [
     ("Pillow",         "PIL"),
     ("fpdf2",          "fpdf"),
     ("psutil",         "psutil"),
+    ("twilio",         "twilio"),
 ]
 
 

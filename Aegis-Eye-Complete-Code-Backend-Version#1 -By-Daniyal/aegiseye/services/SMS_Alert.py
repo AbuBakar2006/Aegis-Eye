@@ -1,39 +1,111 @@
-
-
-
 """
 Step 5 — Emergency Alert (F5)
-Sends formatted Email alert with PDF report and blackbox clip.
+Sends the accident alert on two channels:
+  - Email (Gmail SMTP): HTML message with the PDF report and blackbox clip attached
+  - SMS (Twilio): short text with camera, location and map link
+
+All credentials come from the project-root .env file (see .env.example) or
+environment variables, never from this file. A channel whose settings are
+missing is skipped and the alert is printed to the console instead.
 """
 
-import smtplib
 import os
+import re
+import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.application import MIMEApplication
 
-GMAIL_USER = "danipromax345@gmail.com"
-GMAIL_APP_PASSWORD = "jlsv wxde muzl gmjx"
-ALERT_TO = "danipromax345@gmail.com"
-ALERT_ENABLED = True
+import config
+
+# Gmail rejects messages over 25 MB; leave room for encoding overhead.
+MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024
+
+_E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 
 
-def send_alert(event: dict, pdf_path: str = None, clip_path: str = None) -> str:
-    if not ALERT_ENABLED:
-        print(f"[ALERT] (disabled) Would send: "
-              f"Severity={event['severity']}, "
-              f"Vehicles={event['vehicles']}, "
-              f"GPS={event['gps']}")
-        return "disabled"
+# ── Settings checks ────────────────────────────────────────
 
-    severity = event['severity']
-    vehicles = ', '.join(event['vehicles'])
-    lat = event['gps']['lat']
-    lng = event['gps']['lng']
-    maps_url = event.get('maps_url', f"https://maps.google.com/?q={lat},{lng}")
-    timestamp = event['timestamp']
+def missing_email_settings() -> list:
+    missing = []
+    if not config.GMAIL_USER:
+        missing.append("GMAIL_USER")
+    if not config.GMAIL_APP_PASSWORD:
+        missing.append("GMAIL_APP_PASSWORD")
+    if not config.ALERT_EMAIL_TO:
+        missing.append("ALERT_EMAIL_TO")
+    return missing
 
-    color = {"High": "#e74c3c", "Medium": "#f39c12", "Low": "#27ae60"}.get(severity, "#333")
+
+def missing_sms_settings() -> list:
+    missing = []
+    if not config.TWILIO_SID:
+        missing.append("TWILIO_ACCOUNT_SID")
+    if not config.TWILIO_TOKEN:
+        missing.append("TWILIO_AUTH_TOKEN")
+    if not config.TWILIO_FROM:
+        missing.append("TWILIO_FROM_NUMBER")
+    if not config.EMERGENCY_CONTACTS:
+        missing.append("EMERGENCY_CONTACTS")
+    return missing
+
+
+# ── Shared event fields ────────────────────────────────────
+
+def _details(event: dict) -> dict:
+    """Pulls the fields both channels need, tolerating missing keys."""
+    gps = event.get("gps") or {}
+    lat, lng = gps.get("lat"), gps.get("lng")
+    if lat is not None and lng is not None:
+        coords = f"{lat}, {lng}"
+        default_map = f"https://maps.google.com/?q={lat},{lng}"
+    else:
+        coords = "Unknown"
+        default_map = ""
+
+    vehicles = event.get("vehicles") or []
+    return {
+        "severity": event.get("severity", "Unknown"),
+        "vehicles": ", ".join(str(v) for v in vehicles) if vehicles else "Unknown",
+        "camera": event.get("camera_name") or event.get("camera_id") or "Unknown",
+        "location": event.get("location") or "",
+        "coords": coords,
+        "maps_url": event.get("maps_url") or default_map,
+        "timestamp": event.get("timestamp", "Unknown"),
+        "confidence": event.get("confidence"),
+    }
+
+
+# ── Email ──────────────────────────────────────────────────
+
+def _attach(msg, path, subtype):
+    if not path or not os.path.exists(path):
+        return
+    size = os.path.getsize(path)
+    if size > MAX_ATTACHMENT_BYTES:
+        print(f"[ALERT] {os.path.basename(path)} is {size // (1024 * 1024)} MB, "
+              f"too large for email; not attached.")
+        return
+    with open(path, "rb") as f:
+        part = MIMEApplication(f.read(), _subtype=subtype)
+    part.add_header("Content-Disposition", "attachment", filename=os.path.basename(path))
+    msg.attach(part)
+
+
+def build_email(event: dict, pdf_path: str = None, clip_path: str = None) -> MIMEMultipart:
+    d = _details(event)
+    color = {"High": "#e74c3c", "Medium": "#f39c12", "Low": "#27ae60"}.get(d["severity"], "#333")
+    location_row = (
+        f"""<tr><td style="padding: 8px 0; color: #666;"><b>Address</b></td>
+                    <td style="padding: 8px 0;">{d['location']}</td></tr>"""
+        if d["location"] else ""
+    )
+    map_button = (
+        f"""<a href="{d['maps_url']}" style="display: inline-block; margin-top: 14px; padding: 10px 20px;
+               background: {color}; color: white; text-decoration: none; border-radius: 5px;
+               font-weight: bold;">View on Google Maps</a>"""
+        if d["maps_url"] else ""
+    )
 
     html = f"""
     <div style="font-family: Arial, sans-serif; max-width: 500px; border: 2px solid {color}; border-radius: 8px; overflow: hidden;">
@@ -43,19 +115,18 @@ def send_alert(event: dict, pdf_path: str = None, clip_path: str = None) -> str:
         <div style="padding: 20px;">
             <table style="width: 100%; border-collapse: collapse;">
                 <tr><td style="padding: 8px 0; color: #666;"><b>Severity</b></td>
-                    <td style="padding: 8px 0;"><b style="color: {color};">{severity}</b></td></tr>
+                    <td style="padding: 8px 0;"><b style="color: {color};">{d['severity']}</b></td></tr>
                 <tr><td style="padding: 8px 0; color: #666;"><b>Vehicles</b></td>
-                    <td style="padding: 8px 0;">{vehicles}</td></tr>
-                <tr><td style="padding: 8px 0; color: #666;"><b>Location</b></td>
-                    <td style="padding: 8px 0;">{lat}, {lng}</td></tr>
+                    <td style="padding: 8px 0;">{d['vehicles']}</td></tr>
                 <tr><td style="padding: 8px 0; color: #666;"><b>Camera</b></td>
-                    <td style="padding: 8px 0;">{event.get('camera_name', 'Unknown')}</td></tr>
+                    <td style="padding: 8px 0;">{d['camera']}</td></tr>
+                {location_row}
+                <tr><td style="padding: 8px 0; color: #666;"><b>Location</b></td>
+                    <td style="padding: 8px 0;">{d['coords']}</td></tr>
                 <tr><td style="padding: 8px 0; color: #666;"><b>Time</b></td>
-                    <td style="padding: 8px 0;">{timestamp}</td></tr>
+                    <td style="padding: 8px 0;">{d['timestamp']}</td></tr>
             </table>
-            <a href="{maps_url}" style="display: inline-block; margin-top: 14px; padding: 10px 20px;
-               background: {color}; color: white; text-decoration: none; border-radius: 5px;
-               font-weight: bold;">View on Google Maps</a>
+            {map_button}
             <p style="margin-top: 16px; color: #333;"><b>Respond immediately.</b></p>
         </div>
         <div style="background: #f5f5f5; padding: 12px 20px; border-top: 1px solid #ddd;">
@@ -67,231 +138,119 @@ def send_alert(event: dict, pdf_path: str = None, clip_path: str = None) -> str:
     """
 
     msg = MIMEMultipart()
-    msg["Subject"] = f"ACCIDENT ALERT — {severity} Severity"
-    msg["From"] = GMAIL_USER
-    msg["To"] = ALERT_TO
+    msg["Subject"] = f"ACCIDENT ALERT — {d['severity']} Severity — {d['camera']}"
+    msg["From"] = config.GMAIL_USER
+    msg["To"] = ", ".join(config.ALERT_EMAIL_TO)
     msg.attach(MIMEText(html, "html"))
+    _attach(msg, pdf_path, "pdf")
+    _attach(msg, clip_path, "mp4")
+    return msg
 
-    if pdf_path and os.path.exists(pdf_path):
-        with open(pdf_path, "rb") as f:
-            pdf = MIMEApplication(f.read(), _subtype="pdf")
-            pdf.add_header("Content-Disposition", "attachment",
-                           filename=os.path.basename(pdf_path))
-            msg.attach(pdf)
 
-    if clip_path and os.path.exists(clip_path):
-        with open(clip_path, "rb") as f:
-            clip = MIMEApplication(f.read(), _subtype="mp4")
-            clip.add_header("Content-Disposition", "attachment",
-                           filename=os.path.basename(clip_path))
-            msg.attach(clip)
+def send_email(event: dict, pdf_path: str = None, clip_path: str = None) -> str:
+    """Returns "sent", "disabled" or "error: ..."."""
+    if not config.EMAIL_ENABLED:
+        print("[ALERT] Email switched off (EMAIL_ENABLED=false).")
+        return "disabled"
+    missing = missing_email_settings()
+    if missing:
+        print(f"[ALERT] Email not configured (missing in .env: {', '.join(missing)}).")
+        return "disabled"
 
+    msg = build_email(event, pdf_path, clip_path)
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
+            server.login(config.GMAIL_USER, config.GMAIL_APP_PASSWORD)
             server.send_message(msg)
-        print("[ALERT] Email sent!")
+        print(f"[ALERT] Email sent to {len(config.ALERT_EMAIL_TO)} recipient(s).")
         return "sent"
     except Exception as e:
         print(f"[ALERT] Email failed: {e}")
         return f"error: {e}"
 
 
+# ── SMS ────────────────────────────────────────────────────
+
+def build_sms(event: dict) -> str:
+    d = _details(event)
+    conf = d["confidence"]
+    conf_text = f" ({conf:.0%} confidence)" if isinstance(conf, (int, float)) else ""
+    lines = [
+        "AegisEye ACCIDENT ALERT",
+        f"Camera: {d['camera']}",
+        f"Severity: {d['severity']}{conf_text}",
+        f"Vehicles: {d['vehicles']}",
+    ]
+    if d["location"]:
+        lines.append(f"Address: {d['location']}")
+    lines.append(f"Location: {d['coords']}")
+    if d["maps_url"]:
+        lines.append(f"Map: {d['maps_url']}")
+    lines.append(f"Time: {d['timestamp']}")
+    return "\n".join(lines)
 
 
+def send_sms(event: dict) -> dict:
+    """
+    Sends the SMS to every number in EMERGENCY_CONTACTS.
+    Returns {"status": "sent" | "partial" | "failed" | "disabled",
+             "sent": [(number, sid), ...], "failed": [(number, error), ...]}
+    """
+    body = build_sms(event)
+    if not config.SMS_ENABLED:
+        print("[ALERT] SMS switched off (SMS_ENABLED=false).")
+        return {"status": "disabled", "sent": [], "failed": []}
+    missing = missing_sms_settings()
+    if missing:
+        print(f"[ALERT] SMS not configured (missing in .env: {', '.join(missing)}). "
+              f"Would send:\n{body}")
+        return {"status": "disabled", "sent": [], "failed": [], "missing": missing}
+
+    try:
+        from twilio.rest import Client
+    except ImportError:
+        print("[ALERT] twilio package not installed. Run: pip install twilio")
+        return {"status": "failed", "sent": [],
+                "failed": [(n, "twilio not installed") for n in config.EMERGENCY_CONTACTS]}
+
+    client = Client(config.TWILIO_SID, config.TWILIO_TOKEN)
+    sent, failed = [], []
+    for number in config.EMERGENCY_CONTACTS:
+        if not _E164.match(number):
+            failed.append((number, "not in E.164 format, e.g. +923001234567"))
+            continue
+        try:
+            msg = client.messages.create(body=body, from_=config.TWILIO_FROM, to=number)
+            sent.append((number, msg.sid))
+        except Exception as e:  # one bad number must not block the others
+            failed.append((number, str(e)))
+
+    for number, err in failed:
+        print(f"[ALERT] SMS to {number} failed: {err}")
+    if sent:
+        print(f"[ALERT] SMS sent to {len(sent)} contact(s).")
+
+    status = "sent" if not failed else ("partial" if sent else "failed")
+    return {"status": status, "sent": sent, "failed": failed}
 
 
+# ── Both channels ──────────────────────────────────────────
+
+def send_alert(event: dict, pdf_path: str = None, clip_path: str = None) -> dict:
+    """
+    Sends the email and the SMS. One channel failing never stops the other.
+    Returns {"email": "sent" | "disabled" | "error: ...", "sms": {...send_sms result}}
+    """
+    return {
+        "email": send_email(event, pdf_path=pdf_path, clip_path=clip_path),
+        "sms": send_sms(event),
+    }
 
 
-# """
-# Step 5 — Emergency Alert (F5)
-# Sends Email alert when accident detected.
-# """
-
-# import smtplib
-# from email.mime.text import MIMEText
-
-# GMAIL_USER = "danipromax345@gmail.com"
-# GMAIL_APP_PASSWORD = "jlsv wxde muzl gmjx"
-# ALERT_TO = "danipromax345@gmail.com,70150006@student.uol.edu.pk"  # or any recipient
-# ALERT_ENABLED = True
-
-
-# def send_alert(event: dict) -> str:
-#     if not ALERT_ENABLED:
-#         print(f"[ALERT] (disabled) Would send: "
-#               f"Severity={event['severity']}, "
-#               f"Vehicles={event['vehicles']}, "
-#               f"GPS={event['gps']}")
-#         return "disabled"
-
-#     body = (
-#         f"AEGISEYE ACCIDENT ALERT\n\n"
-#         f"Severity: {event['severity']}\n"
-#         f"Vehicles: {', '.join(event['vehicles'])}\n"
-#         f"Location: {event['gps']['lat']}, {event['gps']['lng']}\n"
-#         f"Maps: https://maps.google.com/?q={event['gps']['lat']},{event['gps']['lng']}\n"
-#         f"Time: {event['timestamp']}\n\n"
-#         f"Respond immediately."
-#     )
-
-#     msg = MIMEText(body)
-#     msg["Subject"] = f"ACCIDENT ALERT - {event['severity']} Severity"
-#     msg["From"] = GMAIL_USER
-#     msg["To"] = ALERT_TO
-
-#     try:
-#         with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-#             server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-#             server.send_message(msg)
-#         print("[ALERT] Email sent!")
-#         return "sent"
-#     except Exception as e:
-#         print(f"[ALERT] Email failed: {e}")
-#         return f"error: {e}"
-
-
-
-
-
-
-
-# """
-# Step 5 — Emergency Alert (F5)
-# Sends Telegram alert when accident detected.
-# """
-
-# import requests
-
-# BOT_TOKEN = "paste_bot_token_here"
-# CHAT_ID = "paste_chat_id_here"
-# ALERT_ENABLED = True
-
-
-# def send_alert(event: dict) -> str:
-#     if not ALERT_ENABLED:
-#         print(f"[ALERT] (disabled) Would send: "
-#               f"Severity={event['severity']}, "
-#               f"Vehicles={event['vehicles']}, "
-#               f"GPS={event['gps']}")
-#         return "disabled"
-
-#     message = (
-#         f"🚨 AEGISEYE ACCIDENT ALERT\n\n"
-#         f"Severity: {event['severity']}\n"
-#         f"Vehicles: {', '.join(event['vehicles'])}\n"
-#         f"📍 Location: {event['gps']['lat']}, {event['gps']['lng']}\n"
-#         f"🗺 https://maps.google.com/?q={event['gps']['lat']},{event['gps']['lng']}\n"
-#         f"🕐 Time: {event['timestamp']}\n\n"
-#         f"Respond immediately."
-#     )
-
-#     try:
-#         response = requests.get(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", params={
-#             "chat_id": CHAT_ID,
-#             "text": message,
-#         })
-#         data = response.json()
-#         if data.get("ok"):
-#             print(f"[ALERT] Telegram sent!")
-#             return "sent"
-#         else:
-#             print(f"[ALERT] Telegram error: {data}")
-#             return f"error: {data}"
-#     except Exception as e:
-#         print(f"[ALERT] Telegram failed: {e}")
-#         return f"error: {e}"
-
-
-
-
-
-
-
-
-# """
-# Step 5 — Emergency Alert (F5)
-# Sends SMS via Twilio when accident detected.
-# """
-
-# from twilio.rest import Client
-# import config
-
-# TWILIO_ENABLED = True
-
-
-# def send_alert(event: dict) -> str:
-#     if not TWILIO_ENABLED:
-#         print(f"[ALERT] (SMS disabled) Would send: "
-#               f"Severity={event['severity']}, "
-#               f"Vehicles={event['vehicles']}, "
-#               f"GPS={event['gps']}")
-#         return "disabled"
-
-#     message_body = (
-#         f"AEGISEYE ACCIDENT ALERT\n\n"
-#         f"Severity: {event['severity']}\n"
-#         f"Vehicles: {', '.join(event['vehicles'])}\n"
-#         f"Location: {event['gps']['lat']}, {event['gps']['lng']}\n"
-#         f"Maps: https://maps.google.com/?q={event['gps']['lat']},{event['gps']['lng']}\n"
-#         f"Time: {event['timestamp']}\n\n"
-#         f"Respond immediately."
-#     )
-
-#     try:
-#         client = Client(config.TWILIO_SID, config.TWILIO_TOKEN)
-#         msg = client.messages.create(
-#             body=message_body,
-#             messaging_service_sid="MG11ec6eb7e65ee8fb82cd7d71595b2995",
-#             to=config.EMERGENCY_TO,
-#         )
-#         print(f"[ALERT] SMS sent! SID: {msg.sid}")
-#         return msg.sid
-#     except Exception as e:
-#         print(f"[ALERT] SMS failed: {e}")
-#         return f"error: {e}"
-
-
-
-# """
-# Step 5 — Emergency Alert (F5)
-# Sends SMS via SendPK API when accident detected.
-# """
-
-# import requests
-
-# SENDPK_API_KEY = "923288104765-65797e42-37f7-49ae-986b-9a770e7211a6"
-# EMERGENCY_TO = "923467665411"
-# SMS_ENABLED = True
-
-
-# def send_alert(event: dict) -> str:
-#     if not SMS_ENABLED:
-#         print(f"[ALERT] (SMS disabled) Would send: "
-#               f"Severity={event['severity']}, "
-#               f"Vehicles={event['vehicles']}, "
-#               f"GPS={event['gps']}")
-#         return "disabled"
-
-#     message = (
-#         f"AEGISEYE ACCIDENT ALERT\n\n"
-#         f"Severity: {event['severity']}\n"
-#         f"Vehicles: {', '.join(event['vehicles'])}\n"
-#         f"Location: {event['gps']['lat']}, {event['gps']['lng']}\n"
-#         f"Maps: https://maps.google.com/?q={event['gps']['lat']},{event['gps']['lng']}\n"
-#         f"Time: {event['timestamp']}\n\n"
-#         f"Respond immediately."
-#     )
-
-#     try:
-#         response = requests.get("https://sendpk.com/api/sms.php", params={
-#             "api_key": SENDPK_API_KEY,
-#             "sender":  "AegisEye",
-#             "mobile":  EMERGENCY_TO,
-#             "message": message,
-#         })
-#         print(f"[ALERT] SendPK response: {response.text}")
-#         return response.text
-#     except Exception as e:
-#         print(f"[ALERT] SMS failed: {e}")
-#         return f"error: {e}"
+def summary(result: dict) -> str:
+    """One-line status for the console, e.g. "email sent, SMS sent (2)"."""
+    sms = result.get("sms", {})
+    sms_text = sms.get("status", "unknown")
+    if sms.get("sent"):
+        sms_text += f" ({len(sms['sent'])})"
+    return f"email {result.get('email', 'unknown')}, SMS {sms_text}"

@@ -23,7 +23,7 @@ from core.buffer import FrameBuffer
 from core.Vehicle_Classifier import classify_vehicles
 from core.Severity_Estimator import compute_severity
 from services.Blackbox import save_blackbox_clip
-from services.SMS_Alert import send_alert
+from services.SMS_Alert import send_alert, summary as alert_summary
 from services.report import generate_report
 from api.server import log_incident
 import config
@@ -137,6 +137,7 @@ def _inference_thread(camera, model_a, model_b, buffer, fps, read_q, display_q, 
                 event["severity"] = severity
                 event["camera_name"] = camera.get("name", "Cam_01")
                 event["maps_url"] = camera.get("maps_url", f"https://maps.google.com/?q={camera['gps']['lat']},{camera['gps']['lng']}")
+                event["location"] = camera.get("location", "")
                 event["severity_breakdown"] = breakdown
                 print(f"[{camera['id']}] Severity: {severity}")
 
@@ -151,6 +152,7 @@ def _inference_thread(camera, model_a, model_b, buffer, fps, read_q, display_q, 
                         "gps": camera["gps"],
                         "camera_name": event["camera_name"],
                         "maps_url": event["maps_url"],
+                        "location": event["location"],
                         "timestamp": event["timestamp"],
                         "buffer_range": {
                             "start_frame": max(1, frame_count - buffer_size),
@@ -168,8 +170,8 @@ def _inference_thread(camera, model_a, model_b, buffer, fps, read_q, display_q, 
                     print(f"[{camera['id']}] Report saved: {report_path}")
 
                     try:
-                        send_alert(event, pdf_path=report_path, clip_path=clip_path)
-                        print(f"[{camera['id']}] Alert sent!")
+                        result = send_alert(event, pdf_path=report_path, clip_path=clip_path)
+                        print(f"[{camera['id']}] Alert: {alert_summary(result)}")
                     except Exception as e:
                         print(f"[{camera['id']}] Alert failed: {e}")
 

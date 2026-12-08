@@ -298,11 +298,14 @@ Model A v2 outperformed the v3 retrain (85.9% vs 85.6% — v2 had slightly bette
 
 ---
 
-## Security Note
+## Alerts and credentials
 
-⚠️ This backup contains hardcoded credentials in `config.py` and `SMS_Alert.py`:
-- Gmail app password
-- Twilio SID/token (inactive but present)
-- GPS coordinates for demo camera
+Email (Gmail) and SMS (Twilio) settings live in a `.env` file next to this README, never in the code.
 
-If this repository is public, rotate these credentials or move them to a `.env` file excluded via `.gitignore`.
+1. Copy `.env.example` to `.env` (Windows: `copy .env.example .env`).
+2. Fill in `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `ALERT_EMAIL_TO` for email and the four `TWILIO_*` / `EMERGENCY_CONTACTS` values for SMS.
+3. `pip install -r requirements.txt` (adds `twilio`).
+
+A channel with missing settings is skipped and the alert is printed to the console, so the pipeline never stops because of alerts. `.env` is git-ignored.
+
+Older commits of this repository contained a Gmail app password in `SMS_Alert.py`. It must be revoked in the Google account it belongs to; removing it from the code does not remove it from git history.
