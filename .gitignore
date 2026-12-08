@@ -1,0 +1,40 @@
+# Model weights (download from Kaggle, see backend/models/README.md)
+*.pt
+*.onnx
+*.engine
+
+# Test videos
+backend/test_videos/*
+!backend/test_videos/README.md
+
+# Runtime output
+backend/Storage/*/*
+!backend/Storage/*/.gitkeep
+
+# Local settings and secrets
+backend/settings.json
+.env
+!.env.example
+
+# Datasets and archives
+/datasets/
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+aegiseye-env/
+
+# Frontend
+node_modules/
+dist/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# FYP admin papers (personal details, keep out of the public repo)
+docs/fyp-admin/
