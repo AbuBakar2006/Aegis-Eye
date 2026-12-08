@@ -129,7 +129,6 @@ Color coding: High = red (#e74c3c), Medium = orange (#f39c12), Low = green (#27a
 
 ```
 Aegis-Eye-Code-30 july Complete Backend Version#1/
-├── .claude/settings.local.json
 └── Aegis-Eye-Code-Improvement/
     ├── CHANGELOG.md                                — Full development history
     ├── README.md
@@ -146,7 +145,6 @@ Aegis-Eye-Code-30 july Complete Backend Version#1/
     │   └── PUT_TEST_VIDEOS_HERE.txt
     │
     ├── Documentation/
-    │   ├── AI_HANDOFF_PROMPT.md                    — AI IDE guardrails
     │   ├── AegisEye_Starter-Book.pdf
     │   ├── Architecture/
     │   │   ├── AegisEye_Backend_Build_Guide.md

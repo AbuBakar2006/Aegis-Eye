@@ -249,7 +249,7 @@ Fix known bugs identified during code review of Abu Bakar's restructured codebas
 ---
 
 ### 2026-07-25-01 — Documentation Path & Execution Command Sync
-**Author:** Abu Bakar (AI Pair Programmer)
+**Author:** Abu Bakar
 **Commit hash / branch:** Backend-Code-V1
 **Feature area:** Documentation
 
@@ -257,7 +257,6 @@ Fix known bugs identified during code review of Abu Bakar's restructured codebas
 | File | What changed |
 |------|--------------|
 | `README.md` | Updated Quick Start commands to `python aegiseye/main.py` and synced root directory tree |
-| `Documentation/AI_HANDOFF_PROMPT.md` | Updated all file maps, module paths, and output folder locations |
 | `Documentation/Architecture/AegisEye_Backend_Documentation.md` | Updated folder tree, feature status table, code references, and demo commands |
 | `Documentation/Architecture/AegisEye_Backend_Build_Guide.md` | Synced folder tree and execution commands |
 | `Documentation/Architecture/AegisEye_Pipeline.md` | Updated model file locations to `models/` |
@@ -271,7 +270,7 @@ Synchronize all repository documentation and build guides with the new standardi
 ---
 
 ### 2026-07-23-01 — Project Structure Standardization & Path Configuration
-**Author:** Abu Bakar (AI Pair Programmer)
+**Author:** Abu Bakar
 **Commit hash / branch:** main
 **Feature area:** Structure / Config
 

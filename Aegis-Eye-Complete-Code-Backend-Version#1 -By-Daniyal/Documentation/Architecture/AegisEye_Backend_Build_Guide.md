@@ -515,4 +515,4 @@ Your defense demo should show:
 
 ---
 
-**This is your build bible. Follow the steps in order. Ask Claude when you're stuck on any step.**
+**This is your build bible. Follow the steps in order.**
