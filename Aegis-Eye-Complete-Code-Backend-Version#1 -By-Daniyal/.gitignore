@@ -41,3 +41,7 @@ Thumbs.db
 Tree.txt
 
 Code_Audit_and_Improvements.md
+
+# Secrets (Gmail, Twilio). Copy .env.example to .env
+.env
+!.env.example

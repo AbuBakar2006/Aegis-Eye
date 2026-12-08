@@ -16,7 +16,7 @@ import cv2
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from services.Blackbox import save_blackbox_clip
 from services.report import generate_report
-from services.SMS_Alert import send_alert
+from services.SMS_Alert import send_alert, summary as alert_summary
 import config
 
 
@@ -80,6 +80,7 @@ class PlaybackAlertManager:
                 "gps": event_data["gps"],
                 "camera_name": event_data["camera_name"],
                 "maps_url": event_data["maps_url"],
+                "location": event_data.get("location", ""),
                 "timestamp": event_data["timestamp"],
                 "camera_id": cam_label,
             }
@@ -88,8 +89,8 @@ class PlaybackAlertManager:
             print(f"  [{cam_label}] Report saved: {report_path}")
 
             try:
-                send_alert(event, pdf_path=report_path, clip_path=clip_path)
-                print(f"  [{cam_label}] Alert sent!")
+                result = send_alert(event, pdf_path=report_path, clip_path=clip_path)
+                print(f"  [{cam_label}] Alert: {alert_summary(result)}")
             except Exception as e:
                 print(f"  [{cam_label}] Alert failed: {e}")
 
