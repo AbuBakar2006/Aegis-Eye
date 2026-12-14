@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Aegis Eye operator console: accident alerts, blackbox clips and severity scores from roadside cameras." />
+    <meta name="theme-color" content="#07090a" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Aegis Eye</title>
+    <script>
+      // Set the colour mode before first paint so the page never flashes the wrong one.
+      (function () {
+        var c = localStorage.getItem('aegis.theme');
+        var dark = c === 'dark' || ((c === null || c === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
