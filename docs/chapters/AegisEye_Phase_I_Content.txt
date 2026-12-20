@@ -1,0 +1,115 @@
+AEGISEYE — PHASE I PRODUCT CONTENT
+
+Abstract
+AegisEye is a web application for detecting road accidents from fixed-camera feeds. It uses separate models to detect accidents and identify nearby vehicles, then estimates visible crash severity. High-confidence incidents trigger an English and an Urdu SMS to a team phone. An Operator can review uncertain detections. The dashboard provides a short incident clip and a PDF report, and the Dispatcher records when an incident is dispatched and resolved. The browser prototype uses sample records. The demonstration design uses two Android camera feeds and an 8th-generation Core i5 laptop.
+
+Project area: Computer vision, video analytics and web application development.
+Technologies: Python, OpenCV, Ultralytics YOLO, ONNX Runtime, FastAPI, FFmpeg, fpdf2, React 19, React Router, TypeScript and Vite. The design specifies SQLite for persistent records.
+
+CHAPTER 1 — INTRODUCTION
+
+Live traffic cameras provide a continuous view of the road. During manual monitoring, an operator must notice a crash, locate it and send enough information for a dispatcher to act. AegisEye brings these steps into one browser workflow and keeps the video, report and dispatch history under a single incident ID.
+
+1.1 Problem statement
+Manual monitoring can delay crash recognition and reporting and makes it harder to assemble a consistent incident record while the event is unfolding.
+
+1.2 Objectives
+- Monitor two live phone-camera feeds on the CPU-only demonstration laptop.
+- Detect at least 80% of crashes across at least 20 videos played through the phone-camera setup, with at most one false incident per camera-hour in normal traffic.
+- Send an English and an Urdu SMS to a designated team phone for confirmed incidents.
+- Save the 10 seconds before detection and 5 seconds after it. Open the clip and PDF from the dashboard.
+- Record Dispatched and Resolved and reflect each state in the PDF.
+
+1.4 Scope and delimitations
+The Administrator configures fixed cameras and their locations. The Operator monitors feeds and reviews uncertain detections. The Dispatcher receives SMS notifications and updates incident status. The system records incident clips and reports and gives on-screen camera health alerts. The demonstration uses team-controlled phones and a fixed test location. Agency dispatch systems remain external to AegisEye.
+
+1.5 Significance
+AegisEye gives the Operator and Dispatcher a shared incident record with a location, vehicle types, visible severity, video and dispatch history. Bilingual SMS supports the same workflow in English and Urdu.
+
+CHAPTER 2 — PRODUCT LITERATURE REVIEW
+
+2.2–2.3 Existing work and comparison
+- AXIS Object Analytics detects moving objects and can trigger recording or alerts through configured line and area rules. It illustrates camera-triggered operations. [1]
+- TAD benchmarks crash recognition from surveillance footage with image classification, object detection and video classification. It provides a reference for fixed-camera accident detection. [2]
+- TFP-BD contains mixed urban traffic imagery from Dhaka, including motorcycles, rickshaws, cars, buses and trucks. It illustrates why regional road footage matters for vehicle identification. [3]
+
+2.4 Identified gap
+The reviewed examples address camera-triggered actions, crash detection and regional vehicle recognition. AegisEye combines these capabilities with two-feed CPU operation, confidence review, bilingual SMS, incident clips and persistent dispatch history.
+
+2.5 Proposed solution
+Sample each camera stream with Model A. Use Model B near a detected incident to identify vehicle types. Apply confidence thresholds and a temporal rule to route events. Present reports and clips in the authenticated dashboard.
+
+[1] Axis Communications, “AXIS Object Analytics,” user manual. https://help.axis.com/en-us/axis-object-analytics
+[2] Y. Xu, C. Huang, Y. Nan, and S. Lian, “TAD: A Large-Scale Benchmark for Traffic Accidents Detection from Video Surveillance,” arXiv:2209.12386, 2022. https://arxiv.org/abs/2209.12386
+[3] M. M. Islam et al., “TFP-BD: An image dataset for Traffic Flow and Pedestrian movement analysis on Bangladeshi urban roads,” Data in Brief, vol. 59, art. 111398, 2025. https://doi.org/10.1016/j.dib.2025.111398
+
+CHAPTER 3 — REQUIREMENTS AND ANALYSIS
+
+3.1–3.2 Environment, constraints and assumptions
+Two Android phones on the local network stream videos through HTTP or RTSP while filming screens. An 8th-generation Intel Core i5 laptop runs CPU inference, the API and storage. The browser uses authenticated access. Each camera has a registered location for its Google Maps link. The SMS gateway and internet connection support delivery to the designated team phone. The gateway choice and its outage recovery policy are open.
+
+Use existing weights for workflow development. Use both replacement models for demonstration acceptance. Separate footage by source video across training, validation and acceptance. Tune both confidence thresholds on validation footage. Compare 2-of-3 and 3-of-5 positive checks using false incidents, missed crashes and detection delay. Lock the chosen rule before acceptance. Set check rate and SMS handoff targets from the demo laptop and chosen gateway benchmarks.
+
+3.3 Functional requirements
+FR-AUTH-01/02 — Require a valid session and enforce Administrator, Operator and Dispatcher permissions on the server.
+FR-CAM-01/02/03 — Register camera URL and fixed location, test a connection with a preview, and let the Administrator edit, enable or disable each camera.
+FR-MON-01/02 — Display two enabled feeds and process them independently.
+FR-HLT-01/02/03 — Show offline or frozen alerts, retry offline connections automatically, and report recovery.
+FR-DET-01/02/03 — Check enabled feeds with Model A, apply the selected temporal rule and assign each incident an ID, camera and detection time.
+FR-VEH-01/02 — Identify vehicles near the accident with Model B or show Unknown. Supported categories are auto-rickshaw, motorcycle, car, bus, truck and van. Merge rickshaw and CNG into auto-rickshaw.
+FR-SEV-01 — Store Low, Medium or High visible severity. The vulnerable-road-user feature covers motorcycles and auto-rickshaws.
+FR-REV-01–06 — Auto-confirm at or above the automatic threshold. Queue detections from the review threshold up to the automatic threshold. Ignore detections below the review threshold. Let the Operator confirm or reject. Auto-confirm after 60 seconds without review. Record rejected detections as false incidents.
+FR-ALR-01/02/03 — Send separate English and Urdu SMS messages after confirmation. Include incident ID, time, location, severity, vehicle types and map link. Record each gateway outcome.
+FR-BBX-01/02/03 — Keep a time-based buffer per camera, save 10 seconds before and 5 seconds after detection when available, and open saved video from the dashboard.
+FR-INC-01–04 — Show incidents and timeline. Let the Dispatcher move Confirmed → Dispatched → Resolved. Store the actor and timestamp of each transition.
+FR-RPT-01–04 — Generate an accessible PDF for each confirmed incident after clip finalization. Regenerate after dispatch and resolution. Include incident ID, time, place, severity, vehicle types, clip reference and timeline.
+
+3.4 Non-functional requirements
+NFR-ACC-01/02 — Model A must detect at least 80% across at least 20 crash videos through the phone setup and produce at most one false incident per camera-hour of normal traffic. Count every incident created on normal footage, including Operator rejections. Report mAP50 as a diagnostic.
+NFR-ACC-03 — Evaluate Model B on labelled road footage. Report per-class results and set the pass criterion before final independent testing.
+NFR-ACC-04 — Require at least 70% severity agreement on separate footage after calibration. For reviewer labels, Low means one involved vehicle without visible rollover, Medium means two without visible rollover, and High means three or more or visible rollover. Set aside ambiguous clips.
+NFR-PERF-01/02 — Establish two-feed throughput and automatic SMS gateway handoff targets through benchmarking. Measure SMS handoff from first visible impact to gateway acceptance.
+NFR-REL-01/02 — Retain incidents, clips and reports after restart. Mark offline after 5 seconds without a frame and frozen after 30 seconds without a changing frame. Retry offline streams every 10 seconds.
+NFR-SEC-01/02 — Salt and hash passwords, enforce dashboard media permissions, and keep SMS credentials outside source code.
+NFR-USE-01 — Show timestamps in Pakistan Standard Time.
+
+3.5 Use cases
+UC-01 Sign In — User enters credentials, receives a role-specific session and opens the dashboard. Invalid credentials leave the user signed out.
+UC-02 Register and Recover a Camera — Administrator enters camera details, tests the connection and enables the source. A failed test can leave it disabled. Loss of frames raises a health alert and starts automatic retries.
+UC-03 Monitor Feeds and Detect an Accident — Operator views both feeds. The system samples frames, applies the detection rule, obtains vehicle and severity information, then creates an incident and starts clip capture. A failing stream does not block the other.
+UC-04 Review Detection and Send Bilingual SMS — Route by confidence. Operator confirms or rejects uncertain detections. The 60-second timeout confirms an unreviewed item. Confirmation submits both messages and records each result.
+UC-05 Dispatch and Resolve an Incident — Dispatcher opens a confirmed incident, records Dispatched and later Resolved. Each change is persisted and refreshes the PDF. Invalid transitions leave the state intact.
+UC-06 Open the Saved Clip and PDF — Authorized user opens the incident, watches the clip and opens the current PDF. Show processing when an artifact is still being generated. Deny unauthorized requests.
+
+CHAPTER 4 — SYSTEM DESIGN
+
+4.1 Architecture — Two camera workers feed independent rolling buffers and a CPU detection service. The incident service handles review, alerts and state. The API serves the browser and retrieves records and artifacts. Store records in SQLite and clips, reports and snapshots on disk. Submit SMS through a gateway adapter.
+4.2 ERD — Camera 1:N Incident. Incident 1:N Detection, VehicleObservation, ReviewDecision, AlertAttempt, StatusChange and ReportVersion. Incident 1:0..1 Clip. User 1:N ReviewDecision and StatusChange. Save the camera location as part of the incident record.
+4.3 Classes — CameraWorker owns FrameBuffer. AccidentDetector and VehicleDetector perform inference. SeverityEstimator scores incidents. IncidentService manages state. ReviewService applies thresholds and deadlines. AlertService uses SmsGateway. EvidenceService and ReportService read and write artifacts through persistent storage.
+
+Diagram numbers
+3.1 System-Level Use Case. 4.1 System Architecture. 4.2 ERD. 4.3 Class Diagram. 4.16 DFD Level 0 (system context). 4.17 DFD Level 1 (six workflows and their data stores).
+UC | Functional use case | Sequence | Activity | DFD Level 2
+01 Sign In | 3.2 | 4.4 | 4.10 | 4.18
+02 Register and Recover a Camera | 3.3 | 4.5 | 4.11 | 4.19
+03 Monitor Feeds and Detect an Accident | 3.4 | 4.6 | 4.12 | 4.20
+04 Review Detection and Send Bilingual SMS | 3.5 | 4.7 | 4.13 | 4.21
+05 Dispatch and Resolve an Incident | 3.6 | 4.8 | 4.14 | 4.22
+06 Open the Saved Clip and PDF | 3.7 | 4.9 | 4.15 | 4.23
+
+CHAPTER 5 — IMPLEMENTATION
+
+5.1–5.2 Development environment and stack
+The repository contains a Python vision pipeline and a React 19, TypeScript and Vite frontend. The pipeline supports CPU inference through ONNX Runtime when exports are available. OpenCV processes frames, FFmpeg encodes video and fpdf2 produces PDFs. FastAPI exposes prototype incident, clip and report endpoints. The repository contains a Twilio SMS adapter.
+
+5.3 Modules
+- Vision pipeline: Model A, Model B, optical-flow severity, and recent-frame buffering.
+- Artifact services: buffered video export and PDF creation from incident metadata.
+- SMS service: message construction, gateway submission and outcome handling.
+- API prototype: lists in-memory incidents and exposes clip and PDF endpoints.
+- Current frontend: browser-stored sample data supports Overview, Monitor, Review, Cameras, Incidents and incident details. A shared Camera Feed placeholder represents the camera image in previews.
+
+5.4 Current frontend screenshots
+Figure 5.1 Overview Screen — Incident totals, recent incidents and camera health.
+Figure 5.2 Two-Camera Monitor with Camera Feed Placeholders — Two tiles, camera status and recent detections.
+Figure 5.3 Incident List and Filters — Incidents with status, camera and date filters.
