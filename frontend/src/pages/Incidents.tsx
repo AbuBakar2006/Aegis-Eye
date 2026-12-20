@@ -1,125 +1,88 @@
-import { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { Search, Filter, RefreshCw } from 'lucide-react';
-import { useIncidents } from '@/hooks/useIncidents';
-import { IncidentTable } from '@/components/incidents/IncidentTable';
-import { PageLoader } from '@/components/shared/LoadingSpinner';
-import { ErrorState } from '@/components/shared/ErrorState';
-import { EmptyState } from '@/components/shared/EmptyState';
-import type { Severity } from '@/types/incident';
+import { useMemo, useState } from 'react';
+import { Icon } from '../components/Icon';
+import { IncidentTable } from '../components/IncidentTable';
+import { Empty, PageHead } from '../components/ui';
+import { useStore } from '../data/Store';
+import { sevOf } from '../lib/derive';
+import { STATUS_ORDER } from '../lib/format';
 
-const SEVERITY_OPTIONS: (Severity | 'ALL')[] = ['ALL', 'HIGH', 'MEDIUM', 'LOW'];
+const PAGE = 8;
 
-export default function Incidents() {
-  const { data: incidents, isLoading, error, refetch } = useIncidents();
-  const [search, setSearch] = useState('');
-  const [severityFilter, setSeverityFilter] = useState<Severity | 'ALL'>('ALL');
+export function Incidents() {
+  const { db } = useStore();
+  const [q, setQ] = useState('');
+  const [sev, setSev] = useState('All');
+  const [status, setStatus] = useState('All');
+  const [cam, setCam] = useState('All');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [page, setPage] = useState(0);
 
-  const filtered = useMemo(() => {
-    let result = incidents ?? [];
-    if (severityFilter !== 'ALL') {
-      result = result.filter((i) => i.severity === severityFilter);
+  const rows = useMemo(() => db.incidents.filter((i) => {
+    if (sev !== 'All' && sevOf(i, db.settings).severity !== sev) return false;
+    if (status !== 'All' && i.status !== status) return false;
+    if (cam !== 'All' && i.cameraId !== cam) return false;
+    const day = new Date(new Date(i.time).getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    if (q) {
+      const hay = `${i.id} ${i.camera.name} ${i.cameraId} ${i.camera.address} ${i.vehicles.map((v) => v.cls).join(' ')}`.toLowerCase();
+      if (!hay.includes(q.toLowerCase())) return false;
     }
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      result = result.filter(
-        (i) =>
-          i.id.toLowerCase().includes(q) ||
-          i.location.toLowerCase().includes(q) ||
-          i.cameraId.toLowerCase().includes(q) ||
-          i.vehicles.some((v) => v.type.toLowerCase().includes(q))
-      );
-    }
-    return result;
-  }, [incidents, search, severityFilter]);
+    return true;
+  }), [db, q, sev, status, cam, from, to]);
 
-  if (isLoading) return <PageLoader />;
-  if (error) return <ErrorState onRetry={refetch} />;
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const p = Math.min(page, pages - 1);
+  const filtered = q || sev !== 'All' || status !== 'All' || cam !== 'All' || from || to;
+  const reset = () => { setQ(''); setSev('All'); setStatus('All'); setCam('All'); setFrom(''); setTo(''); setPage(0); };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-white">Incident History</h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {incidents?.length ?? 0} total incidents — AI-detected accident events
-          </p>
-        </div>
-        <button
-          onClick={() => refetch()}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-gray-400 transition-colors border border-white/10"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh
-        </button>
+    <>
+      <PageHead eyebrow={<span className="mono">Newest first</span>} title="Incidents">
+        <p className="tally">
+          {STATUS_ORDER.map((s) => <span key={s}><b className="mono">{db.incidents.filter((i) => i.status === s).length}</b> {s.toLowerCase()}</span>)}
+        </p>
+      </PageHead>
+
+      <div className="toolbar filters">
+        <label className="search">
+          <Icon name="search" size={16} />
+          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="ID, camera, road or vehicle" aria-label="Search incidents" />
+        </label>
+        <label className="fl"><span>From</span><input type="date" className="select" value={from} onChange={(e) => { setFrom(e.target.value); setPage(0); }} /></label>
+        <label className="fl"><span>To</span><input type="date" className="select" value={to} onChange={(e) => { setTo(e.target.value); setPage(0); }} /></label>
+        <label className="fl"><span>Camera</span>
+          <select className="select" value={cam} onChange={(e) => { setCam(e.target.value); setPage(0); }}>
+            <option value="All">All cameras</option>
+            {db.cameras.map((c) => <option key={c.id} value={c.id}>{c.id} {c.name}</option>)}
+          </select>
+        </label>
+        <label className="fl"><span>Severity</span>
+          <select className="select" value={sev} onChange={(e) => { setSev(e.target.value); setPage(0); }}>
+            {['All', 'High', 'Medium', 'Low'].map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        <label className="fl"><span>Status</span>
+          <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
+            <option>All</option>
+            {STATUS_ORDER.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        {filtered && <button type="button" className="link" onClick={reset}>Clear filters</button>}
       </div>
 
-      {/* Filters */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-4 flex flex-col sm:flex-row gap-4"
-      >
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-          <input
-            type="text"
-            placeholder="Search by ID, location, camera, vehicle..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50 transition-colors"
-          />
+      <section className="block block-flush" aria-label="Incident list">
+        {rows.length === 0 ? <Empty title="Nothing matches these filters" /> : <IncidentTable rows={rows.slice(p * PAGE, p * PAGE + PAGE)} />}
+        <div className="paging">
+          <span className="muted small">{rows.length ? `${p * PAGE + 1} to ${Math.min(rows.length, p * PAGE + PAGE)} of ${rows.length}` : '0 incidents'}</span>
+          <span className="row-actions">
+            <button type="button" className="btn btn-small" disabled={p === 0} onClick={() => setPage(p - 1)}><Icon name="back" size={14} /> Newer</button>
+            <span className="mono small">Page {p + 1} of {pages}</span>
+            <button type="button" className="btn btn-small" disabled={p >= pages - 1} onClick={() => setPage(p + 1)}>Older <Icon name="arrow" size={14} /></button>
+          </span>
         </div>
-
-        {/* Severity filter */}
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-gray-500" />
-          <div className="flex gap-1">
-            {SEVERITY_OPTIONS.map((s) => (
-              <button
-                key={s}
-                onClick={() => setSeverityFilter(s)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  severityFilter === s
-                    ? s === 'ALL'
-                      ? 'bg-blue-600/30 text-blue-400 border border-blue-500/40'
-                      : s === 'HIGH'
-                      ? 'bg-red-500/30 text-red-400 border border-red-500/40'
-                      : s === 'MEDIUM'
-                      ? 'bg-orange-500/30 text-orange-400 border border-orange-500/40'
-                      : 'bg-yellow-500/30 text-yellow-400 border border-yellow-500/40'
-                    : 'text-gray-500 hover:text-gray-300 hover:bg-white/5 border border-transparent'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Results count */}
-      <div className="text-xs text-gray-600">
-        Showing {filtered.length} of {incidents?.length ?? 0} incidents
-      </div>
-
-      {/* Table */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          title="No incidents found"
-          message={
-            search || severityFilter !== 'ALL'
-              ? 'Try adjusting your filters.'
-              : 'No incidents have been recorded yet.'
-          }
-        />
-      ) : (
-        <div className="glass-card overflow-hidden">
-          <IncidentTable incidents={filtered} />
-        </div>
-      )}
-    </div>
+      </section>
+    </>
   );
 }

@@ -1,16 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/aegis-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AegisEye — AI Traffic Surveillance Dashboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="description" content="Aegis Eye operator console: accident alerts, blackbox clips and severity scores from roadside cameras." />
+    <meta name="theme-color" content="#07090a" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Aegis Eye</title>
+    <script>
+      // Set the colour mode before first paint so the page never flashes the wrong one.
+      (function () {
+        var c = localStorage.getItem('aegis.theme');
+        var dark = c === 'dark' || ((c === null || c === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
